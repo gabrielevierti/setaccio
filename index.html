@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setaccio</title>
+<meta name="description" content="Una casella sola per 13 siti OSINT: domini, IP, aziende, foto e luoghi.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https:; img-src 'self' data: blob: https://tile.openstreetmap.org https://urlscan.io; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icona-180.png">
+<meta name="theme-color" content="#b5892b">
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header class="banda">
+  <a class="marchio" href="#cerca">Setaccio</a>
+  <nav aria-label="Pagine">
+    <a href="#cerca">Cerca</a><a href="#foto">Foto</a><a href="#luogo">Luogo</a><a href="#indizi">Indizi</a><a href="#archivio">Archivio</a><a href="#chiavi">Chiavi</a>
+  </nav>
+</header>
+<section class="vaglio" aria-label="I 13 siti"><div class="maglia" id="maglia"></div><p class="aiuti" id="aiuti"></p></section>
+<main>
+  <section id="p-cerca" class="pagina">
+    <form id="modulo" class="bocca" autocomplete="off" novalidate>
+      <label for="testo">Che cosa passi al setaccio?</label>
+      <div class="campo"><input id="testo" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Sito, IP, azienda, coordinate"><button class="forte" type="submit">Cerca</button></div>
+      <div class="sotto"><p id="capito" role="status"></p></div>
+    </form>
+    <div id="esito"></div>
+  </section>
+  <section id="p-foto" class="pagina" hidden></section>
+  <section id="p-luogo" class="pagina larga" hidden></section>
+  <section id="p-indizi" class="pagina" hidden></section>
+  <section id="p-archivio" class="pagina" hidden></section>
+  <section id="p-chiavi" class="pagina" hidden></section>
+</main>
+<div id="telo" hidden><p>Lascia qui la foto</p></div>
+<div id="avviso" role="status"></div>
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/exifr.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
