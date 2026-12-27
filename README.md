@@ -4,16 +4,6 @@ Una casella sola per 13 siti OSINT. Scrivi un dominio, un IP, un'azienda, una pa
 
 È un sito statico: gira tutto nel browser, su computer e telefono. Non c'è un server e non c'è niente da compilare.
 
-## Pubblicarlo su GitHub Pages
-
-1. In GitHub Desktop: **File > New Repository**, nome `setaccio`.
-2. Copia nella cartella del repository tutto il contenuto di questa cartella, poi **Commit** e **Publish repository**. Togli la spunta da "Keep this code private": con un account gratuito Pages funziona solo sui repository pubblici.
-3. Su github.com, nel repository: **Settings > Pages**, **Deploy from a branch**, ramo `main`, cartella `/ (root)`, **Save**.
-
-Dopo un paio di minuti è su `https://<nome>.github.io/setaccio/`.
-
-Su iPhone: Condividi, **Aggiungi alla schermata Home**.
-
 ## Che cosa fa di ogni sito
 
 | Sito | Su GitHub Pages | Con il ponte |
