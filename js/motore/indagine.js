@@ -4,14 +4,23 @@ import { nomeSemplice, normale } from './nomi.js';
 import { adesso, chiavi as leggiChiavi, ErroreRete, impronta, Rete } from './rete.js';
 import * as elencoSanzioni from './sanzioni.js';
 
-const MASSIMO = { ip: 4, azienda: 4, codice: 8, iva: 3, pagina: 1, dominio: 1 };
+const MASSIMO = { ip: 4, azienda: 4, codice: 8, iva: 3, pagina: 1, dominio: 1, sede: 1, luogo: 1, foto: 1, documento: 1 };
 const FORZA = { corso: 0, salta: 1, vuoto: 2, errore: 3, prepara: 4, link: 5, ok: 6 };
 const MESI = 'gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre'.split(' ');
 export const perEsteso = (d) => { const [a, m, g] = d.split('-'); return `${+g} ${MESI[m - 1]} ${a}`; };
 
+const IN_PIU = ['riassunto', 'foto', 'scritte', 'ipotesi', 'paesiProbabili', 'paesiScritte', 'calore', 'gps', 'scatto', 'fuso', 'tracce', 'strada', 'serveModello', 'testo', 'segni', 'filtri'];
 export class Indagine {
+  // Una ricerca salvata torna com'era, senza rifare le domande.
+  static daDati(d, o = {}) {
+    const x = new Indagine(d.cosa || { tipo: d.tipo, valore: d.valore }, o);
+    Object.assign(x, { fatti: new Map(d.fatti.map((f) => [f.n, f])), note: d.note, blocchi: d.blocchi, legami: d.legami || [], daAprire: new Map((d.daAprire || []).map((a) => [a.url, a])), punti: d.punti || [], piste: d.piste || [], tempi: d.tempi || [], immagini: d.immagini || [], inizio: d.inizio, fine: d.fine || adesso(), finito: () => {} });
+    x.stati = Object.fromEntries(Object.entries(d.fonti || {}).map(([k, v]) => [k, { ...v, mostra: v.nota, aperte: 0, errori: [] }]));
+    for (const k of IN_PIU) if (d[k] !== undefined) x[k] = d[k];
+    return x;
+  }
   constructor(cosa, { rete = new Rete(), chiavi = leggiChiavi(), sanzioni = elencoSanzioni, evento = () => {} } = {}) {
-    Object.assign(this, { cosa, valore: cosa.valore, rete, chiavi, sanzioni, evento, ponte: Boolean(rete.ponte), memoria: cosa.host ? { host: cosa.host } : {}, fatti: new Map(), note: [], blocchi: [], daAprire: new Map(), prove: [], stati: {}, noteFonti: {}, legami: [], inizio: adesso(), fine: null });
+    Object.assign(this, { cosa, valore: cosa.valore, rete, chiavi, sanzioni, evento, ponte: Boolean(rete.ponte), memoria: cosa.host ? { host: cosa.host } : {}, fatti: new Map(), note: [], blocchi: [], daAprire: new Map(), prove: [], stati: {}, noteFonti: {}, legami: [], punti: [], piste: [], tempi: [], immagini: [], inizio: adesso(), fine: null });
     this.visti = new Set(); this.quanti = {}; this.dopo = {}; this.parlato = new Set(); this.attivi = 0; this.stop = new AbortController();
   }
   chiave(n) { return this.chiavi[n]; }
@@ -25,8 +34,15 @@ export class Indagine {
     const k = [gruppo, chiave, normale([valore].flat().join('|')).replace(/ /g, '')].join('\n');
     let f = this.fatti.get(k);
     if (f) { if (!f.fonti.some((x) => x.id === fonte)) f.fonti.push({ id: fonte, link }); f.nota ||= nota; } else this.fatti.set(k, f = { n: this.fatti.size + 1, gruppo, chiave, valore, nota, posto: posto(chiave), fonti: [{ id: fonte, link }], ora: adesso() });
+    if (gruppo === 'quando' && typeof valore === 'string' && /^\d{4}(-\d\d-\d\d)?$/.test(valore)) this.quando(valore, chiave);
     this.evento({ t: 'fatto', ...f });
   }
+  // Un punto sulla mappa. «principale» è quello su cui si vola.
+  punto(p) { const id = p.id || `${p.tipo}:${p.lat.toFixed(5)},${p.lon.toFixed(5)}`; if (this.punti.some((v) => v.id === id)) return; if (p.principale) for (const v of this.punti) v.principale = false; const n = { ...p, id }; this.punti.push(n); this.evento({ t: 'punto', punto: n }); }
+  // Qualcosa che merita una ricerca sua: se «subito» parte da sola.
+  pista(tipo, valore, come, subito = false, extra = {}) { if (this.piste.some((p) => p.valore === valore) || valore === this.valore) return; const p = { tipo, valore, come, subito, ...extra }; this.piste.push(p); this.evento({ t: 'pista', pista: p }); }
+  quando(giorno, che) { if (!this.tempi.some((v) => v.giorno === giorno && v.che === che)) this.tempi.push({ giorno, che }); }
+  immagine(v) { this.immagini.push(v); this.evento({ t: 'immagine', immagine: v }); }
   nota(livello, testo, fonte) { if (this.note.some((n) => n.testo === testo)) return; this.note.push({ livello, testo, fonte }); this.evento({ t: 'nota', livello, testo, fonte }); }
   blocco(tipo, voci, fonte) { if (!voci.length) return; this.parlato.add(fonte); this.blocchi.push({ tipo, voci, fonte }); this.evento({ t: 'blocco', tipo, voci, fonte }); }
   apri(fonte, url, perche) { if (this.daAprire.has(url)) return; const a = { fonte, url, perche }; this.daAprire.set(url, a); this.evento({ t: 'apri', ...a }); }
@@ -82,6 +98,7 @@ export class Indagine {
     });
   }
   ferma() { this.stop.abort(); }
+  async riprendi(fonte, f, valore = '') { if (this.stop.signal.aborted) this.stop = new AbortController(); await this.lancia(fonte, f, valore); }
   incroci() {
     const { registrato: r, primaCopia: p } = this.memoria;
     if (r && p && (Date.parse(r) - Date.parse(p)) / 86400000 > 60) this.nota('attenzione', `Esistono copie del sito già dal ${perEsteso(p)}, prima della registrazione attuale (${perEsteso(r)}): può aver avuto un altro proprietario.`, 'wayback');
@@ -97,14 +114,15 @@ export class Indagine {
     } else if (this.cosa.tipo === 'ip') {
       if (inizia('Rete di')) p.push(`Appartiene alla rete di ${senza(inizia('Rete di'))}.`);
       const n = inizia('Porte aperte')?.length; if (n) p.push(n > 1 ? `${n} porte aperte.` : 'Una porta aperta.');
-    } else if (this.cosa.tipo === 'iva' && inizia('Ragione sociale')) p.push(`È di ${senza(inizia('Ragione sociale'))}.`);
+    } else if (this.riassunto) p.push(this.riassunto); else if (this.cosa.tipo === 'iva' && inizia('Ragione sociale')) p.push(`È di ${senza(inizia('Ragione sociale'))}.`);
     const soc = this.blocchi.filter((b) => b.tipo === 'societa').flatMap((b) => b.voci);
-    if (this.cosa.tipo === 'azienda' && soc.length) p.push(soc.length > 1 ? `${soc.length} società con un nome simile.` : `Una società con questo nome: ${senza(soc[0].nome)}.`);
+    if (this.cosa.tipo === 'azienda' && soc.length && !this.riassunto) p.push(soc.length > 1 ? `${soc.length} società con un nome simile.` : `Una società con questo nome: ${senza(soc[0].nome)}.`);
     if (this.blocchi.some((b) => b.tipo === 'sanzioni' && b.voci.some((v) => v.somiglianza >= 0.92))) p.push('Attenzione agli elenchi delle sanzioni.');
     return p.join(' ') || (this.fatti.size ? '' : 'Non ho trovato fatti da mostrare.');
   }
   dati() {
-    return { tipo: this.cosa.tipo, valore: this.valore, inizio: this.inizio, fine: this.fine, breve: this.breve(), fatti: [...this.fatti.values()], note: this.note, blocchi: this.blocchi, legami: this.legami, daAprire: [...this.daAprire.values()],
+    const { file, ente, ...cosa } = this.cosa;
+    return { tipo: this.cosa.tipo, valore: this.valore, cosa, punti: this.punti, piste: this.piste, tempi: this.tempi, immagini: this.immagini, ...Object.fromEntries(IN_PIU.filter((k) => this[k] !== undefined).map((k) => [k, this[k]])), inizio: this.inizio, fine: this.fine, breve: this.breve(), fatti: [...this.fatti.values()], note: this.note, blocchi: this.blocchi, legami: this.legami, daAprire: [...this.daAprire.values()],
       fonti: Object.fromEntries(Object.entries(this.stati).map(([k, v]) => [k, { stato: v.stato, nota: v.mostra || '' }])) };
   }
 }

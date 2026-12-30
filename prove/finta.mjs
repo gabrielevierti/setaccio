@@ -54,11 +54,21 @@ export function miniCrawl(pagine, righe = 3000) {
 }
 export const CRAWL = miniCrawl([['it,ansa)/', 'https://www.ansa.it/', PAGINA], ['it,ansa)/sito/notizie/', 'https://www.ansa.it/sito/notizie/', PAGINA]]);
 
+const dice = (value, qualifiers) => ({ rank: 'normal', mainsnak: { snaktype: 'value', datavalue: { value } }, ...(qualifiers && { qualifiers }) });
+const ENTI = { entities: {  // stessa forma delle risposte vere di Wikidata
+  Q7: { id: 'Q7', labels: { it: { value: 'Fabbrica di Prova' } }, descriptions: { it: { value: 'azienda inventata per le prove' } }, claims: { P159: [dice({ id: 'Q71' }, { P6375: [{ datavalue: { value: { text: 'via del Lavoro 1' } } }] })], P452: [dice({ id: 'Q72' })], P856: [dice('https://www.ferrari.com/')], P571: [dice({ time: '+1950-01-01T00:00:00Z', precision: 9 })] } },
+  Q8: { id: 'Q8', labels: { it: { value: 'Fabbrica Mario' } }, claims: { P31: [dice({ id: 'Q5' })] } },
+  Q71: { id: 'Q71', labels: { it: { value: 'Modena' } }, claims: { P625: [dice({ latitude: 44.64, longitude: 10.92 })] } }, Q72: { id: 'Q72', labels: { it: { value: 'meccanica' } } },
+} };
 export function regole() {
   const dns = (...v) => ({ Answer: v.map(([type, data]) => ({ type, data })) });
   return [
     [/data\.iana\.org\/rdap/, { services: [[['com', 'net'], ['https://rdap.verisign.com/com/v1/']]] }], [/verisign.*libero/, 404], [/verisign/, FERRARI], [/barbero/, BARBERO],
     [/name=_dmarc/, dns()], [/type=AAAA/, dns()], [/type=MX/, dns([15, '0 ansa-it.mail.protection.outlook.com.'])], [/type=TXT/, dns([16, '"v=spf1 -all"'], [16, '"google-site-verification=abc"'])], [/type=PTR/, dns([12, 'wwwhz9.ansa.it.'])], [/type=A$/, dns([5, 'x.'], [1, '46.4.22.185'])],
+    [/archive\.org\/wayback.*timestamp=1996/, { archived_snapshots: { closest: { timestamp: '19970620230503', url: 'http://web.archive.org/web/19970620230503/http://www.ansa.it/' } } }], [/archive\.org\/wayback/, { archived_snapshots: { closest: { timestamp: '20261201101010', url: 'http://web.archive.org/web/20261201101010/https://www.ansa.it/' } } }],
+    [/stat\.ripe\.net/, { data: { located_resources: [{ locations: [{ country: 'DE', city: 'Falkenstein', latitude: 50.4777, longitude: 12.3649 }] }] } }],
+    [/wbsearchentities.*search=Fabbrica/, { search: [{ id: 'Q7' }, { id: 'Q8' }] }], [/wbsearchentities/, { search: [] }], [/wbgetentities/, ENTI],
+    [/nominatim.*Prova/, [{ display_name: 'Fabbrica di Prova, via del Lavoro 1, Modena, Italia', name: 'Fabbrica di Prova', lat: '44.65', lon: '10.92', boundingbox: ['44.64', '44.66', '10.91', '10.93'], category: 'building', type: 'industrial', importance: 0.2, place_rank: 30, address: { city: 'Modena', country: 'Italia', country_code: 'it' } }]], [/nominatim/, []],
     [/collinfo\.json/, [{ id: 'CC-MAIN-2026-51' }, { id: 'CC-MAIN-2026-47' }]],
     [/crt\.sh/, [{ issuer_name: 'C=GB, O=Sectigo Limited, CN=x', name_value: 'paginepronte.ansa.it\nwww.paginepronte.ansa.it' }, { issuer_name: 'C=US, O=DigiCert Inc, CN=y', name_value: 'trust.ansa.it' }]],
     [/certspotter/, [{ dns_names: ['now.ansa.it'], issuer: { friendly_name: 'Sectigo' } }]],

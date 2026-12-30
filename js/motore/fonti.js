@@ -1,5 +1,7 @@
 // I collegamenti ai siti. Ogni funzione interroga una fonte e consegna fatti alla ricerca (x).
 // Ritorna 'ok', 'vuoto', 'link' (da aprire a mano), 'prepara', 'salta', oppure [stato, nota].
+import { cercaEnti, fotoCommons, fotoStrada, riassunto, scheda, vociVicine } from './enciclopedia.js';
+import * as luoghi from './luoghi.js';
 import { cercaNellIndice, daProvare, indirizzoPezzo, scompatta } from './commoncrawl.js';
 import { haForma, nomeSemplice, uguale } from './nomi.js';
 import { ErroreRete } from './rete.js';
@@ -17,13 +19,14 @@ export const SITI = {
   opensanctions: { nome: 'OpenSanctions', sito: 'https://www.opensanctions.org', ambito: 'rete' },
 };
 export const AIUTI = { registro: { nome: 'Registro domini' }, dns: { nome: 'DNS' }, certificati: { nome: 'Certificati' }, pagina: { nome: 'Pagina archiviata' }, vies: { nome: 'VIES' }, gleif: { nome: 'GLEIF' },
+  enciclopedia: { nome: 'Wikidata' }, wikipedia: { nome: 'Wikipedia' }, commons: { nome: 'Wikimedia Commons' }, panoramax: { nome: 'Panoramax' }, geoip: { nome: 'Posizione dei server' }, satellite: { nome: 'Satellite negli anni' }, testo: { nome: 'Lettura delle scritte' }, vista: { nome: 'Stima del luogo' }, ritratto: { nome: 'Microlink' }, documento: { nome: 'Lettura del documento' },
   mappa: { nome: 'OpenStreetMap' }, meteo: { nome: 'Open-Meteo' }, calcolo: { nome: 'Calcolo di Setaccio' }, file: { nome: 'File' } };
 export const nomeFonte = (id) => (SITI[id] || AIUTI[id] || {}).nome || id;
 
 // Le fonti rispondono quando vogliono: questo è l'ordine in cui si leggono i fatti.
-const ORDINE = ['Ragione', 'Intestatario', 'Partita', 'Sede', 'Codice LEI', 'Gruppo', 'Registrar', 'Sanzioni', 'Registrato', 'Ultima modifica', 'Scade', 'Passaggi', 'Prima', 'Ultima copia', 'Ospitato', 'Indirizzi', 'Rete', 'Nome inverso', 'Nomi', 'Porte', 'Servizi su',
-  'Falle', 'Altri siti', 'Manda', 'Ci arrivano', 'Siti visti', 'Sottodomini', 'Profili', 'Google', 'Pixel', 'Hotjar', 'Microsoft', 'Yandex', 'Posta', 'Server dei', 'Servizi verificati', 'Titolo', 'Costruito', 'Programma', 'Certificati'];
-export const posto = (k) => { const i = ORDINE.findIndex((o) => k.startsWith(o)); return i < 0 ? 99 : i; };
+const ORDINE = ['In breve', 'Ragione', 'Intestatario', 'Partita', 'Che cosa', 'Sede', 'Codice LEI', 'Gruppo', 'Registrar', 'Sanzioni', 'Fondata', 'Registrato', 'Ultima modifica', 'Scade', 'Passaggi', 'Prima', 'Ultima copia', 'Ospitato', 'Indirizzi', 'Rete', 'Nome inverso', 'Nomi', 'Posizione', 'Porte', 'Servizi su',
+  'Falle', 'Sito', 'Altri siti', 'Manda', 'Ci arrivano', 'Siti visti', 'Sottodomini', 'Profili', 'Google', 'Pixel', 'Hotjar', 'Microsoft', 'Yandex', 'Posta', 'Server dei', 'Servizi verificati', 'Titolo', 'Costruito', 'Programma', 'Certificati', 'Indirizzo', 'Edificio', 'Uso', 'Piani', 'Altezza', 'Anno di', 'Architetto', 'Gestito', 'Nello stesso', 'Quota', 'Coordinate', 'Meteo', 'La macchina', 'Tipo', 'Scattata', 'Registrato', 'Creato', 'Modificato', 'Autore', 'Ultima', 'Azienda', 'Oggetto', 'Da', 'A', 'Data', 'Macchina', 'Dimensioni', 'Durata', 'Programma', 'Scritto', 'Impronta'];
+export const posto = (k) => { const i = ORDINE.findIndex((o) => k === o || (o.length > 2 && k.startsWith(o))); return i < 0 ? 99 : i; };
 
 const COPERTURA = /redact|privacy|proxy|whoisguard|withheld|not disclosed|data protected|gdpr|hidden|identity protect|statutory masking|registration private|n\/a|^-+$|^none$/i;
 const CDN = /cloudflare|akamai|fastly|cloudfront|incapsula|imperva|sucuri|bunny|stackpath|edgecast|gcore|cdn77/i;
@@ -208,7 +211,15 @@ async function urlscan(x, valore, campo = 'page.apexDomain') {
 const giornoTs = (t) => `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}`;
 async function wayback(x, dom) {
   const link = 'https://web.archive.org/web/*/' + dom;
-  if (!x.ponte) { x.apri('wayback', link, `Tutte le copie archiviate di ${dom}`); x.trova('pagina', dom, ''); return ['link', 'Non risponde alle pagine web: si apre sul sito.']; }
+  if (!x.ponte) {  // l'elenco completo risponde solo ai server, ma la prima e l'ultima copia si possono chiedere
+    x.trova('pagina', dom, ''); x.apriDopo('wayback', link, `Tutte le copie archiviate di ${dom}`);
+    const una = async (ts) => (await x.scarica('wayback', 'https://archive.org/wayback/available?' + qs({ url: dom, timestamp: ts }), { attesa: 45 })).json().archived_snapshots?.closest, p = await una('19960101'), u = await una(new Date().toISOString().slice(0, 10).replaceAll('-', ''));
+    if (!p) return ['vuoto', 'Nessuna copia trovata.'];
+    const via = (c) => c.url.replace(/^http:/, 'https:');
+    x.fatto('quando', 'Prima copia archiviata', giornoTs(p.timestamp), 'wayback', via(p)); x.memoria.primaCopia = giornoTs(p.timestamp);
+    if (u) x.fatto('quando', 'Ultima copia archiviata', giornoTs(u.timestamp), 'wayback', via(u));
+    return 'ok';
+  }
   x.apriDopo('wayback', link, `Tutte le copie archiviate di ${dom}`);
   let righe;
   try { righe = (await x.scarica('wayback', 'https://web.archive.org/cdx/search/cdx?' + qs({ url: dom, output: 'json', fl: 'timestamp,original,digest', filter: 'statuscode:200', collapse: 'timestamp:6', limit: 2000 }), { attesa: 60 })).json().slice(1); } finally { if (!righe?.length) x.trova('pagina', dom, ''); }
@@ -364,7 +375,7 @@ async function gleif(x, nome) {
   if (!voci.length) return ['vuoto', 'Nessuna società con questo nome fra quelle con codice LEI.'];
   x.blocco('societa', voci, 'gleif');
   const uguali = voti.filter(([v]) => v >= 1).map(([, r]) => r);
-  if (uguali.length === 1 && uguali[0].attributes.entity.category !== 'SOLE_PROPRIETOR') await gruppo(x, uguali[0]);
+  if (uguali.length === 1 && uguali[0].attributes.entity.category !== 'SOLE_PROPRIETOR') { const h = uguali[0].attributes.entity.headquartersAddress; if (h?.city) x.memoria.sede = [(h.addressLines || [])[0], h.city, h.country].filter(Boolean).join(', '); await gruppo(x, uguali[0]); if (x.memoria.sede) x.trova('sede', x.memoria.sede, ''); }
   else if (uguali.length > 1) x.nota('info', `${uguali.length} società si chiamano proprio «${nome}»: distinguile da numero e sede, o cerca la partita IVA.`, 'gleif');
   return 'ok';
 }
@@ -374,6 +385,7 @@ async function gleifIva(x, iva) {  // in Italia il numero di registro è il codi
   const v = voceGleif(d[0]);
   x.fatto('chi', 'Partita IVA', iva, 'gleif', v.link); x.fatto('chi', 'Ragione sociale', v.nome, 'gleif', v.link); x.fatto('chi', 'Sede', v.sede, 'gleif', v.link); x.fatto('chi', 'Codice LEI', v.lei, 'gleif', v.link, v.stato);
   x.trova('azienda', v.nome, `partita IVA ${iva}`);
+  if (v.sede) x.trova('sede', `${v.sede}, ${v.paese.slice(0, 2)}`, '');
   await gruppo(x, d[0]);
   return 'ok';
 }
@@ -397,10 +409,94 @@ async function opensanctions(x, nome) {
   x.nota(forti.length ? 'attenzione' : 'info', forti.length ? `«${nome}» corrisponde a ${n} negli elenchi delle sanzioni: controlla che sia proprio lo stesso soggetto.` : `«${nome}» somiglia a ${n} negli elenchi delle sanzioni: può essere un'omonimia, da controllare.`, 'opensanctions');
   return 'ok';
 }
+// ---------------------------------------------------------------- dove sta: enti, server, luoghi
+async function posizione(x, ip) {
+  const p = await luoghi.posizioneIp(ip, x);
+  if (!p) return ['vuoto', 'Posizione non nota.'];
+  const dove = [p.citta, p.paese].filter(Boolean).join(', ');
+  x.fatto('dove', `Posizione di ${ip}`, dove || p.paese, 'geoip', 'https://stat.ripe.net/' + ip, 'stima, a livello di città');
+  x.punto({ lat: p.lat, lon: p.lon, tipo: 'server', nome: ip, incerto: true });
+  return 'ok';
+}
+// Il punto esatto della sede: le coordinate se ci sono, altrimenti la via, altrimenti il nome cercato nella sua città.
+async function trovaSede(x, s) {
+  if (s.punto) return { ...s.punto, come: 'coordinate di Wikidata' };
+  for (const t of [s.via && [s.via, s.citta, s.paese], s.citta && [nomeSemplice(s.nome), s.citta], !s.citta && s.paese && [nomeSemplice(s.nome), s.paese]]) {
+    if (!t) continue;
+    try { const r = (await luoghi.cercaLuogo(t.filter(Boolean).join(', '), { x, limite: 3 })).filter((v) => v.rango >= 26 || !['boundary', 'place'].includes(v.genere)); if (r[0]) return { lat: r[0].lat, lon: r[0].lon, riquadro: r[0].riquadro, via: r[0].nome, come: 'OpenStreetMap' }; } catch { /* si prova il modo dopo */ }
+  }
+  if (s.puntoProprio) return { ...s.puntoProprio, come: 'coordinate di Wikidata' };
+  return s.puntoCitta ? { ...s.puntoCitta, incerto: true, come: 'solo la città' } : null;
+}
+const migliaia = (n) => n.toLocaleString('it-IT');
+async function enciclopedia(x, nome) {
+  const suo = x.valore === nome && x.cosa.tipo === 'azienda', e = x.cosa.ente || (await cercaEnti(nomeSemplice(nome), x)).filter((v) => !v.umano && v.ente && uguale(nome, v.nome) >= 0.9)[0];
+  if (!e) return ['vuoto', 'Nessun ente con questo nome.'];
+  const s = await scheda(e, x), f = (g, k, v, n) => v && v.length !== 0 && x.fatto(g, k, v, 'enciclopedia', s.link, n);
+  if (suo) {
+    x.riassunto = `${s.nome}${s.che ? `: ${s.che}` : ''}.`;
+    f('chi', 'Ragione sociale', s.nome, s.forma); f('chi', 'Che cosa fa', s.settore); f('chi', 'Gruppo di appartenenza', s.capogruppo[0]); f('chi', 'Controllate', s.controllate); f('chi', 'Dipendenti', s.dipendenti ? migliaia(s.dipendenti) : '', s.dipendentiAl && `nel ${s.dipendentiAl.slice(0, 4)}`); f('chi', 'Quotata a', s.borsa);
+    f('quando', 'Fondata', s.nata); f('quando', 'Chiusa', s.chiusa); f('chi', 'Codice LEI', s.lei);
+    if (s.iva) { f('chi', 'Partita IVA', s.iva); x.pista('iva', s.iva, `partita IVA di ${s.nome}`); }
+    if (s.logo) x.immagine({ src: s.logo, che: 'Logo', link: s.link, logo: true }); if (s.foto) x.immagine({ src: s.foto, che: 'Foto da Commons', link: s.link });
+    for (const [i, u] of s.siti.entries()) { const h = nomeHost(u), d = h && dominioRegistrabile(h); if (d) { f('collegati', 'Sito ufficiale', d); x.pista('dominio', d, `sito ufficiale di ${s.nome}`, i === 0); } }
+    if (s.wiki) x.lancia('wikipedia', async () => { const r = await riassunto(s.wiki, x); x.fatto('chi', 'In breve', r.testo, 'wikipedia', r.link); return r.testo ? 'ok' : 'vuoto'; }, nome);
+  }
+  const p = await trovaSede(x, s);
+  if (p) { x.punto({ ...p, tipo: 'sede', nome: `Sede di ${s.nome}`, principale: true }); f('dove', 'Sede principale', p.via || [s.via, s.cap, s.citta, s.paese].filter(Boolean).join(', '), p.incerto ? 'segnata al centro della città' : p.come); if (suo) x.pista('luogo', `${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`, `sede di ${s.nome}`, !p.incerto, { nome: `Sede di ${s.nome}` }); }
+  return 'ok';
+}
+async function sede(x, via) {  // la sede scritta nei registri, se nessuno ha già dato un punto
+  if (x.punti.some((p) => p.tipo === 'sede' && !p.incerto)) return 'salta';
+  const [r] = await luoghi.cercaLuogo(via, { x, limite: 1 });
+  if (!r) return ['vuoto', 'La sede non si trova sulla mappa.'];
+  x.punto({ lat: r.lat, lon: r.lon, tipo: 'sede', nome: `Sede: ${via}`, principale: true }); x.parlato.add('mappa');
+  return 'ok';
+}
+const q6 = (v) => v.split(',').map(Number);
+async function dovSiamo(x, v) {
+  const [lat, lon] = q6(v), a = await luoghi.indirizzo(lat, lon, { x });
+  x.memoria.indirizzo = a; x.riassunto = a.nome;
+  x.fatto('luogo', 'Indirizzo', a.nome, 'mappa', `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`);
+  x.fatto('luogo', 'Coordinate', [v, luoghi.gradiMinuti(lat, lon), luoghi.plusCode(lat, lon), luoghi.mgrs(lat, lon)], 'calcolo', null, 'decimali, gradi, Plus Code, MGRS');
+  return 'ok';
+}
+async function casa(x, v) {
+  if (x.cosa.zona) return 'salta';
+  const [lat, lon] = q6(v), { casa: c, dentro } = await luoghi.edificio(lat, lon, x), t = { ...(c?.tag || {}) }, link = c && `https://www.openstreetmap.org/${c.tipo}/${c.id}`, f = (k, w, n) => w && x.fatto('luogo', k, w, 'overpass', link, n);
+  const piani = +t['building:levels'], alto = parseFloat(t.height);
+  f('Edificio', c?.nome); f('Uso', luoghi.nomeTag(t)); f('Piani', piani ? String(piani) : '', alto ? '' : piani ? `alto circa ${Math.round(piani * 3.1)} m` : ''); f('Altezza', alto ? `${alto} m` : ''); f('Anno di costruzione', t.start_date); f('Architetto', t.architect); f('Gestito da', t.operator);
+  const siti = unici([t.website, t['contact:website'], ...dentro.map((d) => d.tag.website || d.tag['contact:website'])].map((u) => { const h = u && nomeHost(u); return h && dominioRegistrabile(h); }));
+  if (dentro.length) x.fatto('luogo', 'Nello stesso punto', dentro.map((d) => d.nome + (luoghi.nomeTag(d.tag) ? ` (${luoghi.nomeTag(d.tag).toLowerCase()})` : '')), 'overpass', link);
+  for (const s of siti.slice(0, 5)) x.pista('dominio', s, 'sito indicato su OpenStreetMap per questo punto');
+  return c || dentro.length ? 'ok' : ['vuoto', 'Nessun edificio segnato qui.'];
+}
+async function intorno(x, v) {
+  if (x.cosa.zona) return 'salta';
+  const g = await luoghi.dintorni(...q6(v), 400, x);
+  x.blocco('dintorni', g, 'overpass');
+  return g.length ? 'ok' : ['vuoto', 'OpenStreetMap non segna niente entro 400 metri.'];
+}
+const metri = (a, b, c, d) => Math.round(Math.hypot((c - a) * 111320, (d - b) * 111320 * Math.cos(a * Math.PI / 180)));
+async function storia(x, v) {
+  const [lat, lon] = q6(v), r = (await vociVicine(lat, lon, 700, x)).map((w) => ({ ...w, metri: metri(lat, lon, w.lat, w.lon) })).sort((a, b) => a.metri - b.metri).slice(0, 10);
+  x.blocco('voci', r, 'wikipedia');
+  return r.length ? 'ok' : ['vuoto', 'Nessuna voce di Wikipedia qui vicino.'];
+}
+const conDistanza = (lat, lon, r) => r.map((w) => ({ ...w, metri: metri(lat, lon, w.lat, w.lon) })).sort((a, b) => a.metri - b.metri);
+async function daCommons(x, v) { if (x.cosa.zona) return 'salta'; const [lat, lon] = q6(v), r = conDistanza(lat, lon, await fotoCommons(lat, lon, 350, 40, x)).slice(0, 24); x.blocco('foto', r, 'commons'); return r.length ? 'ok' : ['vuoto', 'Nessuna foto entro 350 metri.']; }
+async function daStrada(x, v) {
+  if (x.cosa.zona) return 'salta'; const [lat, lon] = q6(v), r = conDistanza(lat, lon, await fotoStrada(lat, lon, 70, 20, x)).slice(0, 12); x.blocco('foto', r, 'panoramax'); return r.length ? 'ok' : ['vuoto', 'Nessuna foto dalla strada qui.']; }
+async function altezza(x, v) { const [lat, lon] = q6(v), m = await luoghi.quota(lat, lon, x); if (m == null) return 'vuoto'; x.fatto('luogo', 'Quota del terreno', `${Math.round(m)} m`, 'meteo'); return 'ok'; }
+async function satellite(x, v) {
+  if (x.cosa.zona) return 'salta'; const [lat, lon] = q6(v), a = await luoghi.anniSatellite(lat, lon); x.blocco('satellite', a, 'satellite'); return a.length ? 'ok' : ['vuoto', 'Nessuna immagine storica.']; }
+
 export const PASSI = {
+  luogo: [['mappa', dovSiamo], ['overpass', casa], ['overpass', intorno], ['wikipedia', storia], ['commons', daCommons], ['panoramax', daStrada], ['meteo', altezza], ['satellite', satellite]],
+  sede: [['mappa', sede]],
   dominio: [['registro', registro], ['dns', dns], ['wayback', wayback], ['urlscan', urlscan], ['certificati', certificati], ['whoxy', whoxy]],
-  ip: [['shodan', shodan], ['censys', censys], ['registro', reteIp], ['dns', inverso]],
+  ip: [['geoip', posizione], ['shodan', shodan], ['censys', censys], ['registro', reteIp], ['dns', inverso]],
   pagina: [['pagina', pagina]], codice: [['publicwww', publicwww]], iva: [['vies', vies], ['gleif', gleifIva]],
-  azienda: [['gleif', gleif], ['opencorporates', opencorporates], ['opensanctions', opensanctions]],
+  azienda: [['enciclopedia', enciclopedia], ['gleif', gleif], ['opencorporates', opencorporates], ['opensanctions', opensanctions]],
 };
 export const SOLO_DIRETTI = { ip: [['urlscan', (x, ip) => urlscan(x, ip, 'page.ip')]] };

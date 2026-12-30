@@ -1,5 +1,5 @@
-// Attrezzi comuni: elementi, avvisi, il vaglio dei 13 siti.
-import { AIUTI, nomeFonte, SITI } from './motore/fonti.js';
+// Attrezzi comuni: elementi, avvisi, finestre.
+import { nomeFonte } from './motore/fonti.js';
 export const $ = (s, d = document) => d.querySelector(s);
 export function h(nome, attr = {}, ...figli) {
   const [tag, ...cl] = nome.split('.');
@@ -36,42 +36,27 @@ export function apri(elenco) {
 export const nome = nomeFonte;
 export const tocco = matchMedia('(pointer:coarse)').matches;
 
-// ------------------------------------------------ il vaglio
-const FA = { lens: 'foto uguali', yandex: 'foto uguali', geohints: 'indizi stradali', suncalc: 'sole e ombre', wayback: 'copie passate', overpass: 'cerca in mappa', shodan: 'porte aperte', censys: 'servizi accesi', urlscan: 'scansioni', publicwww: 'codice nei siti', whoxy: 'storico domini', opencorporates: 'imprese', opensanctions: 'sanzioni' };
-const DICE = { ok: 'trovato', vuoto: 'niente', errore: 'non riuscito', link: 'da aprire', prepara: 'da scaricare', salta: 'non serve', corso: 'cerco' };
-const PAGINA = { foto: '#foto', luogo: '#luogo', indizi: '#indizi' };
-export const vaglio = { clic: null, buchi: {} };
-export function montaVaglio() {
-  $('#maglia').replaceChildren(...Object.entries(SITI).map(([id, s]) => {
-    const segno = h('span', {}, FA[id]);
-    const b = h('button.buco', { type: 'button', dataset: { s: '' }, title: s.nome, onclick: () => {
-      if (vaglio.clic?.(id)) return;
-      if (PAGINA[s.ambito]) location.hash = PAGINA[s.ambito];
-      else apri(s.sito);
-    } }, h('i', { 'aria-hidden': 'true' }), h('b', {}, s.nome), segno);
-    vaglio.buchi[id] = { b, segno };
-    return b;
-  }));
-}
-const aiutiS = {};
-export function azzeraVaglio(modo) {
-  for (const [id, { b, segno }] of Object.entries(vaglio.buchi)) {
-    const s = !modo || modo === SITI[id].ambito ? '' : 'altro';
-    b.dataset.s = s; b.title = SITI[id].nome; segno.textContent = FA[id];
+// Una sezione si ridisegna solo se è cambiata: niente salti mentre arrivano i dati.
+export function aggiorna(dove, sezioni) {
+  const vecchie = new Map([...dove.children].map((e) => [e.dataset.id, e]));
+  let prima = null;
+  for (const s of sezioni) {
+    if (!s) continue;
+    const firma = typeof s.firma === 'string' ? s.firma : JSON.stringify(s.firma);
+    let e = vecchie.get(s.id);
+    if (!e || e.dataset.firma !== firma) { const n = s.crea(); n.dataset.id = s.id; n.dataset.firma = firma; if (e) { for (const d of e.querySelectorAll('details[open]')) { const g = n.querySelector(`details[data-k="${d.dataset.k}"]`); if (g) g.open = true; } e.replaceWith(n); } e = n; }
+    vecchie.delete(s.id);
+    const posto = prima ? prima.nextSibling : dove.firstChild;
+    if (posto !== e) dove.insertBefore(e, posto);
+    prima = e;
   }
-  const m = $('#maglia'), primo = modo && m.scrollWidth > m.clientWidth && m.querySelector('.buco:not([data-s=altro])');  // sul telefono il vaglio scorre
-  m.scrollLeft = primo ? primo.offsetLeft - m.offsetLeft - 8 : 0;
-  for (const k in aiutiS) delete aiutiS[k];
-  $('#aiuti').replaceChildren();
+  for (const e of vecchie.values()) e.remove();
 }
-export function segna(id, s, nota = '', dice = '') {
-  const x = vaglio.buchi[id];
-  if (x) {
-    const prima = x.b.dataset.s;
-    x.b.dataset.s = s; x.segno.textContent = dice || (DICE[s] ?? FA[id]); x.b.title = [nome(id), nota].filter(Boolean).join(': ');
-    if (s === 'ok' && prima !== 'ok') { x.b.classList.add('cade'); setTimeout(() => x.b.classList.remove('cade'), 700); }
-  } else if (AIUTI[id]) {
-    aiutiS[id] = [s, nota];
-    $('#aiuti').replaceChildren(h('span', {}, 'In più:'), ...Object.entries(aiutiS).map(([k, [st, n]]) => h('span.' + st, { title: n }, `${nome(k)} ${DICE[st]}`)));
-  }
+export function finestra(...f) {
+  const d = $('#finestra');
+  d.replaceChildren(h('button.chiudi', { type: 'button', 'aria-label': 'Chiudi', onclick: () => d.close() }, '×'), ...f.flat(9).filter((v) => v != null && v !== false && v !== ''));
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+  return d;
 }
+export const STATO = { ok: 'trovato', vuoto: 'niente', errore: 'non riuscito', link: 'da aprire', prepara: 'da preparare', salta: 'non serve', corso: 'in corso' };

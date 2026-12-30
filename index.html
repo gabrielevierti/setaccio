@@ -2,44 +2,57 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Setaccio</title>
-<meta name="description" content="Una casella sola per 13 siti OSINT: domini, IP, aziende, foto e luoghi.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https:; img-src 'self' data: blob: https://tile.openstreetmap.org https://urlscan.io; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Carica una foto, un documento, un video, o scrivi un nome: Setaccio interroga le fonti aperte e mette tutto su una mappa 3D.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' https: blob: data:; img-src 'self' data: blob: https:; media-src blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action https://lens.google.com https://www.bing.com https://tineye.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icona-180.png">
 <meta name="theme-color" content="#b5892b">
 <link rel="icon" href="icona.svg" type="image/svg+xml">
-<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="stile.css">
 </head>
-<body>
+<body class="vuoto">
 <header class="banda">
-  <a class="marchio" href="#cerca">Setaccio</a>
-  <nav aria-label="Pagine">
-    <a href="#cerca">Cerca</a><a href="#foto">Foto</a><a href="#luogo">Luogo</a><a href="#indizi">Indizi</a><a href="#archivio">Archivio</a><a href="#chiavi">Chiavi</a>
+  <button class="marchio" id="marchio" type="button">Setaccio</button>
+  <div class="posto" id="posto-alto"></div>
+  <nav aria-label="Caso">
+    <button type="button" id="nome-caso" title="Rinomina il caso"></button>
+    <button type="button" id="b-rapporto">Rapporto</button>
+    <button type="button" id="b-nuovo">Nuovo caso</button>
+    <button type="button" id="b-archivio">Archivio</button>
+    <button type="button" id="b-chiavi">Impostazioni</button>
   </nav>
 </header>
-<section class="vaglio" aria-label="I 13 siti"><div class="maglia" id="maglia"></div><p class="aiuti" id="aiuti"></p></section>
-<main>
-  <section id="p-cerca" class="pagina">
-    <form id="modulo" class="bocca" autocomplete="off" novalidate>
-      <label for="testo">Che cosa passi al setaccio?</label>
-      <div class="campo"><input id="testo" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" placeholder="Sito, IP, azienda, coordinate"><button class="forte" type="submit">Cerca</button></div>
-      <div class="sotto"><p id="capito" role="status"></p></div>
-    </form>
-    <div id="esito"></div>
+<main class="banco">
+  <aside id="reperti" aria-label="Reperti"></aside>
+  <section id="tavolo" aria-label="Mappa">
+    <div id="mappa"></div>
+    <div id="attrezzi"></div>
+    <div id="pannello" hidden></div>
+    <div id="sole" hidden></div>
+    <div id="inizio">
+      <h1>Che cosa passi al setaccio?</h1>
+      <div class="posto" id="posto-centro">
+        <form id="modulo" autocomplete="off" novalidate>
+          <input id="testo" type="text" spellcheck="false" autocapitalize="off" autocorrect="off" enterkeyhint="search" aria-label="Che cosa cerchi" placeholder="Azienda, sito, IP, indirizzo, coordinate">
+          <button class="forte" type="submit">Cerca</button>
+          <button class="carica" type="button" id="b-carica"><span>Carica file</span></button>
+          <input id="file" type="file" multiple hidden>
+        </form>
+      </div>
+      <p id="capito" role="status"></p>
+      <div id="prove-rapide"></div>
+    </div>
   </section>
-  <section id="p-foto" class="pagina" hidden></section>
-  <section id="p-luogo" class="pagina larga" hidden></section>
-  <section id="p-indizi" class="pagina" hidden></section>
-  <section id="p-archivio" class="pagina" hidden></section>
-  <section id="p-chiavi" class="pagina" hidden></section>
+  <aside id="scheda" aria-label="Scheda del reperto" tabindex="-1"></aside>
+  <footer id="tempo" aria-label="Linea del tempo" hidden></footer>
 </main>
-<div id="telo" hidden><p>Lascia qui la foto</p></div>
+<div id="telo" hidden><p>Lascia qui foto, video e documenti</p></div>
 <div id="avviso" role="status"></div>
-<script src="vendor/leaflet.js"></script>
+<dialog id="finestra"></dialog>
 <script src="vendor/exifr.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>

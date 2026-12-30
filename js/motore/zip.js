@@ -20,3 +20,22 @@ export function zip(file, quando = new Date()) {
   fine.setUint32(0, 0x06054b50, true); fine.setUint16(8, file.length, true); fine.setUint16(10, file.length, true); fine.setUint32(12, lungo, true); fine.setUint32(16, pos, true);
   return new Blob([...pezzi, ...indice, new Uint8Array(fine.buffer)], { type: 'application/zip' });
 }
+
+// Il contrario: apre uno zip (e quindi docx, xlsx, pptx, odt, kmz).
+export async function apriZip(buffer, vuole = () => true) {
+  const b = new Uint8Array(buffer), v = new DataView(b.buffer, b.byteOffset, b.length);
+  let e = b.length - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('Il file è rovinato: non si apre.');
+  const n = v.getUint16(e + 10, true), fuori = new Map(), dec = new TextDecoder();
+  let p = v.getUint32(e + 16, true), tot = 0;
+  for (let i = 0; i < n && v.getUint32(p, true) === 0x02014b50; i++) {
+    const metodo = v.getUint16(p + 10, true), giorno = v.getUint16(p + 14, true), lc = v.getUint32(p + 20, true), pieno = v.getUint32(p + 24, true), ln = v.getUint16(p + 28, true), lx = v.getUint16(p + 30, true), lk = v.getUint16(p + 32, true), da = v.getUint32(p + 42, true), nome = dec.decode(b.subarray(p + 46, p + 46 + ln));
+    p += 46 + ln + lx + lk;
+    if (nome.endsWith('/') || !vuole(nome) || (tot += pieno) > 4e8) continue;
+    const a = da + 30 + v.getUint16(da + 26, true) + v.getUint16(da + 28, true), c = b.subarray(a, a + lc);
+    if (metodo && metodo !== 8) continue;
+    fuori.set(nome, { giorno, byte: metodo ? new Uint8Array(await new Response(new Blob([c]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : c });
+  }
+  return fuori;
+}

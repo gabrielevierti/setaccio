@@ -2,9 +2,10 @@
 let porta;
 function apri() {
   return porta ||= new Promise((ok, no) => {
-    const r = indexedDB.open('setaccio', 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore('ricerche', { keyPath: 'id' }); r.result.createObjectStore('cassetto'); };
-    r.onsuccess = () => ok(r.result);
+    const r = indexedDB.open('setaccio', 2);
+    r.onupgradeneeded = () => { const c = r.result, v = c.objectStoreNames; if (!v.contains('ricerche')) c.createObjectStore('ricerche', { keyPath: 'id' }); if (!v.contains('cassetto')) c.createObjectStore('cassetto'); if (!v.contains('casi')) c.createObjectStore('casi', { keyPath: 'id' }); if (!v.contains('prove')) c.createObjectStore('prove'); };
+    r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); porta = null; }; ok(r.result); };
+    r.onblocked = () => no(new Error('Setaccio è aperto in un\'altra scheda con la versione vecchia: chiudila.'));
     r.onerror = () => { porta = null; no(new Error('Il browser non mi lascia salvare: forse sei in navigazione privata.')); };
   });
 }
